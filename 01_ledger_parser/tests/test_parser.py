@@ -1,7 +1,7 @@
 import pytest
 import json
 
-from parser import Transaction, RejectedRow, LedgerValidationError, parse_txn, partition_ledger, compute_category_totals, find_anomalies, build_report, process_ledger_file
+from parser import Transaction, RejectedRow, LedgerValidationError, parse_txn, partition_ledger, compute_category_totals, find_anomalies, build_report, process_ledger_file, user_category_filter
 from datetime import date
 from decimal import Decimal
 
@@ -89,6 +89,34 @@ def test_find_anomalies_strict_boundary():
     assert len(anomalies) == 1
     assert anomalies[0].tx_id == "TX003"
 
+def test_user_category_filter():
+    txns = [
+        Transaction(tx_id="TX001", txn_date=date(2026, 1, 15), category="cloud infra", amount=Decimal("9999.99"),
+         description="AWS EC2 monthly bill"),
+        Transaction(tx_id="TX002", txn_date=date(2026, 1, 15), category="cloud infra", amount=Decimal("10000.00"),
+         description="AWS EC2 monthly bill"),
+        Transaction(tx_id="TX003", txn_date=date(2026, 1, 15), category="software", amount=Decimal("14500.50"),
+         description="AWS EC2 monthly bill")
+    ]
+
+    filtered1 = user_category_filter(txns, user_category="cloud infra")
+    filtered2 = user_category_filter(txns, user_category="  Cloud Infra ")
+    filtered3 = user_category_filter(txns, user_category=None)
+
+    assert len(filtered1) == 2
+    assert filtered1[0].tx_id == "TX001"
+    assert filtered1[1].tx_id == "TX002"
+
+    assert len(filtered2) == 2
+    assert filtered2[0].tx_id == "TX001"
+    assert filtered2[1].tx_id == "TX002"
+
+    assert len(filtered3) == 3
+    assert filtered3[0].tx_id == "TX001"
+    assert filtered3[1].tx_id == "TX002"
+    assert filtered3[2].tx_id == "TX003"
+
+
 def test_build_report_is_JSON_serializable():
     valid_txns = [
         Transaction(tx_id="TX001", txn_date=date(2026, 1, 15), category="cloud infra", amount=Decimal("9999.99"),
@@ -101,7 +129,7 @@ def test_build_report_is_JSON_serializable():
         RejectedRow(row_number=4, raw_row={"tx_id": "   TX001   ", "date": "2026-01-15", "category": "  Cloud Infra ", "amount": "49.99", "description": "AWS EC2 monthly bill"}, reason="Duplicate tx_id")
     ]
 
-    report = build_report(valid_txns, rejected_row, threshold=Decimal("10000.00"))
+    report = build_report(valid_txns, rejected_row, user_category="cloud infra", threshold=Decimal("10000.00"))
     assert report["summary"]["total_rows"] == 3
     assert report["summary"]["valid_count"] == 2
     assert report["summary"]["rejected_count"] == 1

@@ -96,10 +96,19 @@ def compute_category_totals(valid_txns: Iterable[Transaction]) -> dict[str, Deci
 def find_anomalies(valid_txns: Iterable[Transaction], threshold: Decimal = Decimal("10000")) -> list[Transaction]:
     return [txn for txn in valid_txns if txn.amount > threshold]
 
-def build_report(valid_txns: list[Transaction], rejected_rows: list[RejectedRow], threshold: Decimal = Decimal("10000.00")) -> dict[str, Any]:
-    totals = compute_category_totals(valid_txns)
+def user_category_filter(valid_txns: Iterable[Transaction], user_category: str | None=None) -> list[Transaction]:
+    if user_category is None:
+        return list(valid_txns)
 
-    anomalies = find_anomalies(valid_txns, threshold=threshold)
+    target = user_category.strip().lower()
+    return [txn for txn in valid_txns if txn.category == target]
+
+def build_report(valid_txns: list[Transaction], rejected_rows: list[RejectedRow], user_category: str | None=None, threshold: Decimal = Decimal("10000.00")) -> dict[str, Any]:
+    filtered_txns = user_category_filter(valid_txns, user_category)
+
+    totals = compute_category_totals(filtered_txns)
+
+    anomalies = find_anomalies(filtered_txns, threshold=threshold)
 
     total_spend = sum(totals.values(), Decimal("0"))
 
@@ -107,6 +116,7 @@ def build_report(valid_txns: list[Transaction], rejected_rows: list[RejectedRow]
         "summary": {
             "total_rows": (len(valid_txns) + len(rejected_rows)),
             "valid_count": len(valid_txns),
+            "filtered_count": len(filtered_txns),
             "rejected_count": len(rejected_rows),
             "total_spend": str(total_spend)
         },
@@ -135,12 +145,12 @@ def build_report(valid_txns: list[Transaction], rejected_rows: list[RejectedRow]
 
     return report
 
-def process_ledger_file(input_path: Path, output_path: Path, threshold: Decimal=Decimal("10000.00")) -> dict[str, Any]:
+def process_ledger_file(input_path: Path, output_path: Path, user_category: str | None=None, threshold: Decimal=Decimal("10000.00")) -> dict[str, Any]:
     with input_path.open("r", encoding="utf-8", newline="") as in_file:
         reader = csv.DictReader(in_file)
         valid_txns, rejected_rows = partition_ledger(reader)
 
-    report = build_report(valid_txns, rejected_rows, threshold=threshold)
+    report = build_report(valid_txns, rejected_rows, threshold=threshold, user_category=user_category)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as out_file:
@@ -153,9 +163,11 @@ if __name__ == "__main__":
     cli.add_argument("input_csv", type=Path, help="Path to input CSV file.")
     cli.add_argument("output_json", type=Path, help="Path to output JSON report.")
     cli.add_argument("--threshold", type=Decimal, default=Decimal("10000.00"), help="Anomaly threshold amount.")
+    cli.add_argument("--category", type=str, default=None, help="User category filter.")
+
 
     args = cli.parse_args()
-    report = process_ledger_file(args.input_csv, args.output_json, threshold=args.threshold)
+    report = process_ledger_file(args.input_csv, args.output_json, user_category=args.category, threshold=args.threshold)
 
     summary = report["summary"]
     print(
