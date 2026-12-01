@@ -4,3 +4,9 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+report.json
+rough.txt
+.env
+L-3_contract_and_pseudocode.txt
+L-2_contract_and_pseudocode.txt
+rough_sec_edgar_client.txt
